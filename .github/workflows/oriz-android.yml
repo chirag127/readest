@@ -127,14 +127,38 @@ jobs:
           apk="OrizReader_${{ steps.meta.outputs.version }}.apk"
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$apk"
           rm -f "$RUNNER_TEMP/keystore.jks" src-tauri/gen/android/keystore.properties
-
-          # Prove the APK is signed and carries the Oriz package ID.
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$bt/apksigner" verify --print-certs "$apk" | grep -E 'Signer #1 certificate (DN|SHA-256)'
-          "$bt/aapt2" dump badging "$apk" | grep -E "^package: name='in\.oriz\.reader'"
-          "$bt/aapt2" dump badging "$apk" | grep -E "^application-label:'Oriz Reader'"
           sha256sum "$apk" > "$apk.sha256"
           echo "APK=apps/readest-app/$apk" >> "$GITHUB_ENV"
+
+      # Kept even when the checks below fail, so a bad APK can be inspected.
+      - name: upload APK artifact
+        if: always() && env.APK != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oriz-reader-apk
+          path: |
+            ${{ env.APK }}
+            ${{ env.APK }}.sha256
+          retention-days: 14
+
+      - name: verify APK signer, package and label
+        run: |
+          set -uo pipefail
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          echo "build-tools: ${bt:-none}"
+          if [ -z "$bt" ] || [ ! -x "$bt/aapt2" ] || [ ! -x "$bt/apksigner" ]; then
+            echo "::error::Android build-tools (aapt2, apksigner) not found"
+            exit 1
+          fi
+          certs=$("$bt/apksigner" verify --print-certs "$APK" 2>&1) || echo "apksigner exit $?"
+          badging=$("$bt/aapt2" dump badging "$APK" 2>&1) || echo "aapt2 exit $?"
+          echo "$certs" | grep -E 'Signer #1 certificate' || echo "$certs" | head -5
+          echo "$badging" | grep -E "^(package|application-label|launchable-activity):" || echo "$badging" | head -5
+          fail=0
+          echo "$certs" | grep -q 'Signer #1 certificate SHA-256' || { echo "::error::APK is not signed"; fail=1; }
+          echo "$badging" | grep -q "^package: name='in\.oriz\.reader'" || { echo "::error::package is not in.oriz.reader"; fail=1; }
+          echo "$badging" | grep -q "^application-label:'Oriz Reader'" || { echo "::error::label is not Oriz Reader"; fail=1; }
+          exit $fail
 
       - name: publish GitHub Release
         env:
@@ -149,7 +173,7 @@ jobs:
           Oriz Reader is a build of [Readest](https://github.com/readest/readest) (AGPL-3.0) with:
           - package ID \`in.oriz.reader\`, so it installs next to the official Readest app
           - self-hosted mode on (WebDAV, S3 and the other premium features unlocked)
-          - presets: Oriz Books, Project Gutenberg, Standard Ebooks and Internet Archive OPDS catalogs; the Oriz Audiobookshelf server URL; Hardcover on (enter your own token)
+          - presets: Oriz Books, Project Gutenberg, Standard Ebooks and Internet Archive OPDS catalogs; the self-hosted Audiobookshelf and Grimmory server URLs; Hardcover on (enter your own token)
           - the in-app updater off
 
           Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}

@@ -33,7 +33,7 @@ describe('Oriz Reader OPDS presets', () => {
   const urls = POPULAR_CATALOGS.map((c) => c.url);
 
   it.each([
-    'https://books.oriz.in/opds',
+    'https://books.chirag127.com/opds',
     'https://m.gutenberg.org/ebooks.opds/',
     'https://standardebooks.org/feeds/opds',
     'https://archive.org/services/opds/',
@@ -42,7 +42,7 @@ describe('Oriz Reader OPDS presets', () => {
   });
 
   it('lists Oriz Books first', () => {
-    expect(POPULAR_CATALOGS[0]!.url).toBe('https://books.oriz.in/opds');
+    expect(POPULAR_CATALOGS[0]!.url).toBe('https://books.chirag127.com/opds');
   });
 
   it('carries no credentials', () => {

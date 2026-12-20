@@ -36,7 +36,9 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
   const { envConfig } = useEnv();
   const grimmory = settings.grimmory;
 
-  const [url, setUrl] = useState(grimmory.serverUrl || '');
+  // Oriz Reader: prefill the self-hosted Grimmory server when none is saved.
+  // The URL only; the user types their own username and password.
+  const [url, setUrl] = useState(grimmory.serverUrl || 'https://grimmory.chirag127.com');
   const [username, setUsername] = useState(grimmory.username || '');
   const [password, setPassword] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);

@@ -151,10 +151,10 @@ describe('ABSForm', () => {
     ).toBeNull();
   });
 
-  test('prefills the Oriz Audiobookshelf server URL and no credentials', () => {
+  test('prefills the self-hosted Audiobookshelf server URL and no credentials', () => {
     render(<ABSForm onBack={vi.fn()} />);
     expect((screen.getByLabelText('Server URL') as HTMLInputElement).value).toBe(
-      'https://audio.oriz.in',
+      'https://audio.chirag127.com',
     );
     expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');

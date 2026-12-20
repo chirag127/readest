@@ -66,7 +66,7 @@ export const POPULAR_CATALOGS: OPDSCatalog[] = [
   {
     id: 'oriz-books',
     name: 'Oriz Books',
-    url: 'https://books.oriz.in/opds',
+    url: 'https://books.chirag127.com/opds',
     description: _('Your Oriz Books library (sign-in required)'),
     icon: '📘',
   },
