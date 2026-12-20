@@ -3,8 +3,11 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mergeMainIntoPr } from '../../../scripts/worktree-merge-main';
+
+// Real git calls run slower than 5 s on Windows; raised for the Oriz Reader fork.
+vi.setConfig({ testTimeout: 30_000 });
 
 // `pnpm worktree:new <PR#>` merges origin/main into the PR head (#7565). A
 // rebase rewrote the contributor's commits, so a push needed --force and local
