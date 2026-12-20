@@ -13,6 +13,12 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = false
 
+# Custom domain on the chirag127.com zone (Cloudflare free plan).
+[[routes]]
+pattern = "reader.chirag127.com"
+zone_name = "chirag127.com"
+custom_domain = true
+
 [vars]
 SELF_HOSTED = "true"
 NEXT_PUBLIC_SELF_HOSTED = "true"

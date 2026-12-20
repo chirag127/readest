@@ -1,0 +1,124 @@
+# Oriz Reader: build the Windows x64 installer (NSIS .exe) and attach it to
+# the same GitHub Release as the APK. Run by hand (Actions > Oriz Reader
+# Windows > Run workflow). It never runs on push.
+#
+# The installer is not code-signed (no certificate), so SmartScreen warns on
+# first run. The in-app updater is off, as in the APK.
+name: Oriz Reader Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (default: oriz-v<app version>)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oriz-windows
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      SELF_HOSTED: 'true'
+      NEXT_PUBLIC_SELF_HOSTED: 'true'
+      NEXT_PUBLIC_DISABLE_UPDATER: 'true'
+      NEXT_PUBLIC_APP_PLATFORM: tauri
+      NODE_OPTIONS: '--max-old-space-size=8192'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Cargo git checkouts (turso, localsend) pass 260 characters (#8305).
+      - name: allow long paths
+        run: git config --global core.longpaths true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: initialize git submodules
+        run: git submodule update --init --recursive
+
+      - name: setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: setup node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          key: oriz-windows-x64-cargo
+
+      - name: resolve version and tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          version=$(node -p "require('./apps/readest-app/package.json').version")
+          tag="${INPUT_TAG:-oriz-v$version}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # identifier in.oriz.reader gives Oriz Reader its own app data folder,
+      # so it never shares a library with an installed official Readest. The
+      # Android build keeps com.bilingify.readest only because of Kotlin.
+      - name: build the NSIS installer
+        timeout-minutes: 75
+        run: |
+          set -euo pipefail
+          cd apps/readest-app
+          printf 'NEXT_PUBLIC_APP_PLATFORM=tauri\n' > .env.local
+          pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis \
+            --config '{"identifier":"in.oriz.reader","bundle":{"createUpdaterArtifacts":false}}'
+          src=$(ls ../../target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe | head -1)
+          [ -n "$src" ] || { echo "::error::no NSIS installer was produced"; exit 1; }
+          echo "built: $src"
+          out="OrizReader_${{ steps.meta.outputs.version }}_x64-setup.exe"
+          cp "$src" "$out"
+          sha256sum "$out" > "$out.sha256"
+          ls -l "$out"
+          echo "EXE=apps/readest-app/$out" >> "$GITHUB_ENV"
+
+      - name: upload installer artifact
+        if: always() && env.EXE != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oriz-reader-windows-x64
+          path: |
+            ${{ env.EXE }}
+            ${{ env.EXE }}.sha256
+          retention-days: 14
+
+      - name: attach to the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Oriz Reader ${VERSION}" \
+              --notes "Oriz Reader ${VERSION}, a build of [Readest](https://github.com/readest/readest) (AGPL-3.0). Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}"
+          fi
+          .github/scripts/retry.sh gh release upload "$TAG" "$EXE" "$EXE.sha256" --clobber
