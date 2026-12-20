@@ -1,0 +1,22 @@
+# Oriz Reader web build on the Cloudflare Workers free plan (workers.dev only).
+# Upstream's wrangler.toml binds readest.com routes, KV, R2, a voice service
+# and crons that exist only on the Readest account, so Oriz uses this file:
+#   NEXT_PUBLIC_APP_PLATFORM=web SELF_HOSTED=true NEXT_PUBLIC_SELF_HOSTED=true \
+#     pnpm exec opennextjs-cloudflare build --config wrangler.oriz.toml
+#   pnpm exec opennextjs-cloudflare deploy --config wrangler.oriz.toml
+# No paid bindings: the routes that need them (stats archive, Readest Voice,
+# translation cache) answer "not configured".
+name = "oriz-reader-web"
+main = ".open-next/worker.js"
+compatibility_date = "2026-04-10"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[vars]
+SELF_HOSTED = "true"
+NEXT_PUBLIC_SELF_HOSTED = "true"
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"

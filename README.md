@@ -1,3 +1,10 @@
+> **Oriz Reader fork.** This repository builds Oriz Reader, a modified build of
+> [Readest](https://github.com/readest/readest) under the same AGPL-3.0 license.
+> Changes: Android package ID `in.oriz.reader`, self-hosted mode on, the in-app
+> updater off, and default OPDS, Audiobookshelf and Hardcover presets. The APK is
+> built by `.github/workflows/oriz-android.yml` and published on this fork's
+> Releases page. All credit for the app goes to the Readest authors.
+
 <div align="center">
   <a href="https://readest.com?utm_source=github&utm_medium=referral&utm_campaign=readme" target="_blank">
     <img src="https://github.com/readest/readest/blob/main/apps/readest-app/src-tauri/icons/icon.png?raw=true" alt="Readest Logo" width="20%" />

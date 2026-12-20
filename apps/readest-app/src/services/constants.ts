@@ -145,8 +145,10 @@ export const DEFAULT_READWISE_SETTINGS = {
   includeCoverImage: true,
 } as ReadwiseSettings;
 
+// Oriz Reader: Hardcover is on by default. It syncs nothing until the user
+// connects (isHardcoverConnected), and no token ships with the app.
 export const DEFAULT_HARDCOVER_SETTINGS = {
-  enabled: false,
+  enabled: true,
   accessToken: '',
   lastSyncedAt: 0,
   autoSync: false,

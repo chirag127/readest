@@ -51,6 +51,7 @@ import { isICloudSupportedPlatform } from '@/services/sync/providers/icloud/buil
 import { getICloudContainerStatus } from '@/utils/bridge';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
+import { isHardcoverConnected } from '@/services/hardcover';
 import ABSForm from './integrations/ABSForm';
 import BookOrbitForm from './integrations/BookOrbitForm';
 import GrimmoryForm from './integrations/GrimmoryForm';
@@ -596,7 +597,11 @@ const IntegrationsPanel: React.FC = () => {
     : _('Not connected');
 
   const readwiseStatus = settings.readwise?.enabled ? _('Connected') : _('Not connected');
-  const hardcoverStatus = settings.hardcover?.enabled ? _('Connected') : _('Not connected');
+  // Hardcover is on by default (Oriz Reader), so "enabled" alone is not a connection.
+  const hardcoverStatus =
+    settings.hardcover?.enabled && isHardcoverConnected(settings.hardcover)
+      ? _('Connected')
+      : _('Not connected');
   const pageboundStatus =
     settings.pagebound?.enabled && settings.pagebound.refreshToken
       ? _('Connected')

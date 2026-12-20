@@ -60,7 +60,16 @@ import {
 } from '@/utils/customHeaders';
 import ModalPortal from '@/components/ModalPortal';
 
-const POPULAR_CATALOGS: OPDSCatalog[] = [
+export const POPULAR_CATALOGS: OPDSCatalog[] = [
+  // Oriz Reader: the Oriz Books catalog asks for a sign-in on its 401. No
+  // credentials ship with the app.
+  {
+    id: 'oriz-books',
+    name: 'Oriz Books',
+    url: 'https://books.oriz.in/opds',
+    description: _('Your Oriz Books library (sign-in required)'),
+    icon: '📘',
+  },
   {
     id: 'gutenberg',
     name: 'Project Gutenberg',
@@ -74,6 +83,13 @@ const POPULAR_CATALOGS: OPDSCatalog[] = [
     url: 'https://standardebooks.org/feeds/opds',
     description: _('Free and liberated ebooks, carefully produced for the true book lover'),
     icon: '📚',
+  },
+  {
+    id: 'internetarchive',
+    name: 'Internet Archive',
+    url: 'https://archive.org/services/opds/',
+    description: _('Millions of free books and texts from the Internet Archive'),
+    icon: '🗄️',
   },
   {
     id: 'manybooks',

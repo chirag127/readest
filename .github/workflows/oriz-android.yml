@@ -1,0 +1,162 @@
+# Oriz Reader: build a signed Android APK and attach it to a GitHub Release.
+# Run by hand (Actions > Oriz Reader Android > Run workflow). It never runs on
+# push, so the upstream release machinery stays untouched.
+#
+# Secrets (repo settings, never printed):
+#   ORIZ_ANDROID_KEY_BASE64  base64 of the release keystore (.jks)
+#   ORIZ_ANDROID_KEY_ALIAS   key alias in that keystore
+#   ORIZ_ANDROID_KEY_PASSWORD  store and key password (gradle uses one for both)
+name: Oriz Reader Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (default: oriz-v<app version>)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oriz-android
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    permissions:
+      contents: write
+    env:
+      # Self-hosted mode unlocks WebDAV, S3 and the other premium features
+      # (src/utils/access.ts isSelfHosted). The in-app updater is off: it
+      # would offer the upstream APK, which cannot install over this one.
+      SELF_HOSTED: 'true'
+      NEXT_PUBLIC_SELF_HOSTED: 'true'
+      NEXT_PUBLIC_DISABLE_UPDATER: 'true'
+      NEXT_PUBLIC_APP_PLATFORM: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: initialize git submodules
+        run: git submodule update --init --recursive
+
+      - name: setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: setup node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools'
+
+      - name: install NDK
+        run: sdkmanager "ndk;28.2.13676358"
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          key: oriz-android-cargo
+
+      - name: resolve version and tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          version=$(node -p "require('./apps/readest-app/package.json').version")
+          tag="${INPUT_TAG:-oriz-v$version}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: build signed APK
+        timeout-minutes: 90
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          KEY_BASE64: ${{ secrets.ORIZ_ANDROID_KEY_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ORIZ_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ORIZ_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::The ORIZ_ANDROID_KEY_* secrets are not set; refusing to build an unsigned APK."
+            exit 1
+          fi
+          cd apps/readest-app
+          printf 'NEXT_PUBLIC_APP_PLATFORM=tauri\n' > .env.local
+
+          # Regenerate the Android project so app_name comes from productName
+          # ("Oriz Reader"), then restore the committed files (applicationId).
+          rm -rf src-tauri/gen/android
+          pnpm tauri android init
+          pnpm tauri icon ../../data/icons/readest-book.png
+          git checkout .
+
+          printf '%s' "$KEY_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.jks"
+          {
+            echo "keyAlias=$KEY_ALIAS"
+            echo "password=$KEY_PASSWORD"
+            echo "storeFile=$RUNNER_TEMP/keystore.jks"
+          } > src-tauri/gen/android/keystore.properties
+
+          pnpm tauri android build -t aarch64 -t armv7 \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+          apk="OrizReader_${{ steps.meta.outputs.version }}.apk"
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$apk"
+          rm -f "$RUNNER_TEMP/keystore.jks" src-tauri/gen/android/keystore.properties
+
+          # Prove the APK is signed and carries the Oriz package ID.
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$apk" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          "$bt/aapt2" dump badging "$apk" | grep -E "^package: name='in\.oriz\.reader'"
+          "$bt/aapt2" dump badging "$apk" | grep -E "^application-label:'Oriz Reader'"
+          sha256sum "$apk" > "$apk.sha256"
+          echo "APK=apps/readest-app/$apk" >> "$GITHUB_ENV"
+
+      - name: publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          notes=$(cat <<EOF
+          Oriz Reader ${VERSION} for Android (arm64 and armv7).
+
+          Oriz Reader is a build of [Readest](https://github.com/readest/readest) (AGPL-3.0) with:
+          - package ID \`in.oriz.reader\`, so it installs next to the official Readest app
+          - self-hosted mode on (WebDAV, S3 and the other premium features unlocked)
+          - presets: Oriz Books, Project Gutenberg, Standard Ebooks and Internet Archive OPDS catalogs; the Oriz Audiobookshelf server URL; Hardcover on (enter your own token)
+          - the in-app updater off
+
+          Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}
+          All credit for the app goes to the Readest authors.
+          EOF
+          )
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Oriz Reader ${VERSION}" --notes "$notes"
+          fi
+          .github/scripts/retry.sh gh release upload "$TAG" "$APK" "$APK.sha256" --clobber

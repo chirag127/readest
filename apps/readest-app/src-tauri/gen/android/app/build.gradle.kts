@@ -47,7 +47,10 @@ android {
                         ?.substringAfter("=")?.trim()?.trim('"', '\'')?.takeIf { it.isNotEmpty() }
                 }
             ?: ""
-        applicationId = "com.bilingify.readest"
+        // Oriz Reader installs next to the official app. Only the install ID
+        // changes: the namespace stays com.bilingify.readest because the JNI
+        // symbols (src-tauri/src/android) and the Kotlin sources use it.
+        applicationId = "in.oriz.reader"
         minSdk = 26
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

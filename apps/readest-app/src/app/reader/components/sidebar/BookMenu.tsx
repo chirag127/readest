@@ -15,6 +15,7 @@ import { isWebAppPlatform } from '@/services/environment';
 import { eventDispatcher } from '@/utils/event';
 import { canPairAudiobook } from '@/utils/audiobook';
 import { DOWNLOAD_READEST_URL } from '@/services/constants';
+import { isHardcoverConnected } from '@/services/hardcover';
 import { saveViewSettings } from '@/helpers/settings';
 import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRules';
 import { setAboutDialogVisible } from '@/components/AboutWindow';
@@ -38,6 +39,9 @@ const BookMenu: React.FC<BookMenuProps> = ({
   const _ = useTranslation();
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
+  // Hardcover is on by default (Oriz Reader); its sync needs a token as well.
+  const hardcoverSyncReady =
+    !!settings.hardcover?.enabled && isHardcoverConnected(settings.hardcover);
   const { bookKeys, recreateViewer, getViewSettings, getProgress } = useReaderStore();
   const { getVisibleLibrary } = useLibraryStore();
   const { openParallelView } = useBooksManager();
@@ -264,7 +268,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
         bookOrbitProgressSync ||
         grimmoryProgressSync ||
         settings.readwise.enabled ||
-        settings.hardcover.enabled ||
+        hardcoverSyncReady ||
         pageboundEnabled ||
         neodbEnabled ||
         obsidianEnabled ||
@@ -316,7 +320,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
           </ul>
         </MenuItem>
       )}
-      {settings.hardcover.enabled && (
+      {hardcoverSyncReady && (
         <MenuItem label={_('Hardcover Sync')} detailsOpen={false} buttonClass='py-2'>
           <ul className='flex flex-col ps-1'>
             <MenuItem label={_('Push Progress')} noIcon onClick={handlePushHardcoverProgress} />

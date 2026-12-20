@@ -42,7 +42,9 @@ const ABSForm: React.FC<ABSFormProps> = ({ onBack }) => {
   const [activeServerId, setActiveServerId] = useState<string | null>(null);
   const [webOrigin, setWebOrigin] = useState('');
 
-  const [url, setUrl] = useState('');
+  // Oriz Reader: prefill the Oriz Audiobookshelf server. The URL only; the
+  // user types their own username and password.
+  const [url, setUrl] = useState('https://audio.oriz.in');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
