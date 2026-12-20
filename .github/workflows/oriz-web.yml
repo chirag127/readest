@@ -1,8 +1,8 @@
 # Oriz Reader: build the web app bundle (OpenNext for Cloudflare Workers) and
-# upload it as an artifact. Run by hand. It does not deploy: the bundle is
-# deployed with `wrangler deploy --config wrangler.oriz.toml` from a machine
-# that holds the Cloudflare token, so no Cloudflare secret lives on GitHub.
-# Built on Linux because OpenNext needs symlinks and a POSIX shell.
+# deploy it to reader.chirag127.com and workers.dev (wrangler.oriz.toml).
+# Run by hand. Built and deployed on Linux: OpenNext needs symlinks and a
+# POSIX shell, and the bundle keeps Linux paths, so it cannot be deployed
+# from Windows. Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
 name: Oriz Reader Web
 
 on:
@@ -62,3 +62,32 @@ jobs:
           path: apps/readest-app/.open-next
           include-hidden-files: true
           retention-days: 7
+
+      - name: deploy to Cloudflare Workers
+        working-directory: apps/readest-app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set"
+            exit 1
+          fi
+          pnpm exec opennextjs-cloudflare deploy --config wrangler.oriz.toml
+
+      - name: check the live site
+        run: |
+          set -uo pipefail
+          fail=0
+          for u in https://reader.chirag127.com https://oriz-reader-web.whyiswhen.workers.dev; do
+            code=000
+            for i in 1 2 3 4 5 6; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$u" || true)
+              [ "$code" = "200" ] && break
+              sleep 20
+            done
+            echo "$u -> $code"
+            [ "$code" = "200" ] || { echo "::error::$u answered $code"; fail=1; }
+          done
+          exit $fail
